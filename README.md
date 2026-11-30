@@ -19,7 +19,7 @@ Requires Windows 10 or 11 (64-bit). It's a self-contained .NET 8 build, so shops
 The easiest route is GitHub Actions. Every push to `main` builds `PrintGoSetup.exe` as a workflow artifact. Pushing a tag like `v1.0.0` also publishes it as a GitHub Release, which is where the shop panel's **Download for Windows** button points.
 
 Before the first release, set the backend URL for the build: **Settings → Secrets and variables → Actions → Variables**:
-- `PRINTGO_API_URL`: the `ApiUrl` output of printgo-backend, e.g. `https://xxxx.execute-api.ap-south-1.amazonaws.com/prod`
+- `PRINTGO_API_URL`: the printgo-backend Worker address, e.g. `https://printgo-api.<you>.workers.dev` (or your custom domain such as `https://api.printgo.in`)
 - `PRINTGO_WEB_URL`: where printgo-web is hosted, e.g. `https://printgo.in`
 
 Local build on Windows:

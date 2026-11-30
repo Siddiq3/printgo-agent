@@ -1,0 +1,7 @@
+bin/
+obj/
+publish/
+installer/Output/
+src/PrintGoAgent/tools/
+*.user
+.vs/

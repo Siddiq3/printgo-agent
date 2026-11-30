@@ -1,0 +1,73 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      SUMATRA_VERSION: '3.5.2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '1.0.0' }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Download SumatraPDF (PDF printing engine)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force src/PrintGoAgent/tools | Out-Null
+          $url = "https://www.sumatrapdfreader.org/dl/rel/$env:SUMATRA_VERSION/SumatraPDF-$env:SUMATRA_VERSION-64.zip"
+          Invoke-WebRequest $url -OutFile sumatra.zip
+          Expand-Archive sumatra.zip -DestinationPath sumatra -Force
+          $exe = Get-ChildItem sumatra -Filter *.exe -Recurse | Select-Object -First 1
+          Copy-Item $exe.FullName src/PrintGoAgent/tools/SumatraPDF.exe
+
+      - name: Point the app at your backend
+        if: ${{ vars.PRINTGO_API_URL != '' }}
+        shell: pwsh
+        run: |
+          $web = if ('${{ vars.PRINTGO_WEB_URL }}') { '${{ vars.PRINTGO_WEB_URL }}' } else { 'https://printgo.in' }
+          @{ apiUrl = '${{ vars.PRINTGO_API_URL }}'; webUrl = $web } | ConvertTo-Json | Set-Content src/PrintGoAgent/appsettings.json
+
+      - name: Publish
+        run: >
+          dotnet publish src/PrintGoAgent/PrintGoAgent.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:Version=${{ steps.ver.outputs.version }} -o publish
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer/printgo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrintGoSetup-${{ steps.ver.outputs.version }}
+          path: installer/Output/PrintGoSetup.exe
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/Output/PrintGoSetup.exe
+          generate_release_notes: true
